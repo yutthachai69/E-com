@@ -20,7 +20,7 @@ const navItems = [
     { href: '/admin/categories', label: 'จัดการหมวดหมู่', icon: TagIcon },
     { href: '/admin/products', label: 'จัดการสินค้า', icon: CubeIcon },
     { href: '/admin/orders', label: 'จัดการออเดอร์', icon: ClipboardDocumentListIcon },
-    { href: '/admin/orders/create', label: 'สร้างออเดอร์ใหม่', icon: PlusCircleIcon },
+    { href: '/admin/orders/create', label: 'เปิดบิล', icon: PlusCircleIcon },
     { href: '/admin/reports/daily', label: 'สรุปยอดประจำวัน', icon: DocumentChartBarIcon },
     { href: '/admin/users', label: 'จัดการผู้ใช้', icon: UsersIcon },
 ];

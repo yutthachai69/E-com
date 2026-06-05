@@ -285,7 +285,7 @@ export default function AdminCreateOrderPage() {
             {/* Right: Cart & Checkout */}
             <div className="w-full lg:w-[400px] flex flex-col bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden flex-shrink-0">
                 <div className="p-4 border-b border-gray-200 bg-gray-50">
-                    <h2 className="text-lg font-bold text-gray-900 font-prompt">📋 สรุปรายการสั่งซื้อ</h2>
+                    <h2 className="text-lg font-bold text-gray-900 font-prompt">🧾 เปิดบิล</h2>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 space-y-6">
