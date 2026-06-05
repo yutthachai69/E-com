@@ -85,28 +85,22 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: `ไม่พบสินค้า ID: ${missingIds.join(', ')}` }, { status: 400 });
         }
 
-        // --- Pre-flight: check stock availability for POS orders ---
+        // --- Pre-flight: log stock warnings for POS (non-blocking — cashier sees physical stock) ---
         if (isPos) {
             const stockRows = await (prisma.inventory.groupBy as any)({
                 by: ['product_id'],
-                where: { product_id: { in: productIds }, quantity: { gt: 0 } },
+                where: { product_id: { in: productIds } },
                 _sum: { quantity: true },
             });
             const stockMap = new Map<number, number>(
                 stockRows.map((s: any) => [s.product_id, Number(s._sum.quantity ?? 0)])
             );
-            const productNameMap = new Map<number, string>(
-                products.map((p: any) => [p.id, p.name as string])
-            );
             for (const productId of productIds) {
                 const needed = qtyByProductId.get(productId) ?? 0;
                 const available = stockMap.get(productId) ?? 0;
                 if (available < needed) {
-                    const name = productNameMap.get(productId) ?? `ID ${productId}`;
-                    return NextResponse.json(
-                        { error: `สต็อก "${name}" ไม่เพียงพอ (มี ${available} หน่วย ต้องการ ${needed} หน่วย)` },
-                        { status: 400 }
-                    );
+                    const name = products.find((p: any) => p.id === productId)?.name ?? `ID ${productId}`;
+                    console.warn(`[POS] Stock warning: "${name}" available=${available} needed=${needed}`);
                 }
             }
         }
