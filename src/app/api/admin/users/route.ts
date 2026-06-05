@@ -28,6 +28,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
 
+    if (password.length < 8) {
+        return NextResponse.json({ error: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' }, { status: 400 });
+    }
+
     const existing = await prisma.user.findUnique({ where: { username } });
     if (existing) {
         return NextResponse.json({ error: 'Username already exists' }, { status: 409 });
@@ -57,6 +61,9 @@ export async function PUT(request: Request) {
     if (role) updateData.role = role;
     if (type) updateData.type = type;
     if (password && password.length > 0) {
+        if (password.length < 8) {
+            return NextResponse.json({ error: 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร' }, { status: 400 });
+        }
         updateData.password = await bcrypt.hash(password, 10);
     }
 
@@ -66,4 +73,21 @@ export async function PUT(request: Request) {
     });
 
     return NextResponse.json({ id: user.id, name: user.name, username: user.username, role: user.role });
+}
+
+// DELETE user
+export async function DELETE(request: Request) {
+    const session = await getServerSession(authOptions);
+    if (session?.user?.role !== 'ADMIN') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { id } = await request.json();
+    if (!id || !Number.isInteger(Number(id))) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
+
+    // Prevent self-deletion
+    if (Number(session.user.id) === Number(id)) {
+        return NextResponse.json({ error: 'ไม่สามารถลบบัญชีของตัวเองได้' }, { status: 400 });
+    }
+
+    await prisma.user.delete({ where: { id: Number(id) } });
+    return NextResponse.json({ success: true });
 }

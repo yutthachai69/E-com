@@ -58,11 +58,12 @@ export default function CustomerHome() {
 
     const handleProductClick = (product: any, e?: React.MouseEvent) => {
         if (e) e.stopPropagation();
+        const totalStock = product.inventory?.reduce((acc: number, inv: any) => acc + inv.quantity, 0) || 0;
+        if (totalStock <= 0) return;
         if (status === 'unauthenticated') {
             setIsLoginPromptOpen(true);
             return;
         }
-        const totalStock = product.inventory?.reduce((acc: number, inv: any) => acc + inv.quantity, 0) || 0;
         setSelectedProduct({
             id: product.id,
             name: product.name,

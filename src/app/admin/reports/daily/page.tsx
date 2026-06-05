@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { 
-    CalendarIcon, 
+import {
+    CalendarIcon,
     ArrowLeftIcon,
     BanknotesIcon,
     CreditCardIcon,
@@ -12,7 +12,8 @@ import {
     DocumentTextIcon,
     LockClosedIcon,
     CheckCircleIcon,
-    ExclamationTriangleIcon
+    ExclamationTriangleIcon,
+    ArrowDownTrayIcon,
 } from '@heroicons/react/24/outline';
 
 interface DailySummary {
@@ -52,6 +53,33 @@ export default function DailyReportPage() {
     const [closingNote, setClosingNote] = useState('');
     const [closingRecord, setClosingRecord] = useState<any>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const exportCSV = () => {
+        if (!summary) return;
+        const rows = [
+            ['เวลา', 'เลขออเดอร์', 'ลูกค้า', 'ช่องทาง', 'การชำระ', 'ยอด (฿)'],
+            ...summary.orders.map(o => [
+                new Date(o.time).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+                o.order_number,
+                o.customer,
+                o.isPos ? 'POS' : 'ONLINE',
+                o.method,
+                o.total.toString(),
+            ]),
+            [],
+            ['', '', '', '', 'ยอดรวม', summary.totalSales.toString()],
+            ['', '', '', '', 'เงินสด', summary.cashTotal.toString()],
+            ['', '', '', '', 'เงินโอน', summary.transferTotal.toString()],
+        ];
+        const csv = rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `รายงานยอดขาย_${selectedDate}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     const safeJson = async (res: Response) => {
         const text = await res.text();
@@ -173,13 +201,22 @@ export default function DailyReportPage() {
                         />
                     </div>
 
+                    {summary && (
+                        <button
+                            onClick={exportCSV}
+                            className="flex items-center gap-2 bg-white text-gray-700 px-4 py-2.5 rounded-2xl border border-gray-200 hover:bg-gray-50 transition-all font-black text-sm h-[46px] shadow-sm"
+                        >
+                            <ArrowDownTrayIcon className="w-4 h-4" />
+                            CSV
+                        </button>
+                    )}
                     {closingRecord ? (
                         <div className="flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2.5 rounded-2xl border border-green-100 shadow-sm h-[46px]">
                             <CheckCircleIcon className="w-5 h-5" />
                             <span className="text-sm font-black tracking-tight">ปิดยอดแล้ว</span>
                         </div>
                     ) : (
-                        <button 
+                        <button
                             onClick={() => setIsClosingModalOpen(true)}
                             className="flex items-center gap-2 bg-primary-600 text-white px-6 py-2.5 rounded-2xl hover:bg-primary-700 transition-all shadow-lg shadow-primary-100 font-black text-sm h-[46px]"
                         >

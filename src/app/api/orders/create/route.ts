@@ -123,6 +123,25 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'รอบส่งนี้เต็มแล้ว กรุณาเลือกรอบอื่น' }, { status: 400 });
     }
 
+    // Pre-flight stock check
+    const stockByProduct = await prisma.inventory.groupBy({
+        by: ['product_id'],
+        where: { product_id: { in: productIds } },
+        _sum: { quantity: true },
+    });
+    const stockMap = new Map(stockByProduct.map(s => [s.product_id, s._sum.quantity ?? 0]));
+    for (const productId of productIds) {
+        const stock = stockMap.get(productId) ?? 0;
+        const qty = qtyByProductId.get(productId) ?? 0;
+        const product = products.find(p => p.id === productId);
+        if (stock < qty) {
+            return NextResponse.json(
+                { error: `สินค้า "${product?.name}" มีสต็อกไม่เพียงพอ (คงเหลือ ${stock})` },
+                { status: 409 }
+            );
+        }
+    }
+
     const isWholesale = user.type === 'business';
     const unitPriceById = new Map(
         products.map(p => {

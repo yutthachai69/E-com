@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getStatusConfig, ORDER_STATUSES, type OrderStatusKey } from '@/lib/orderStatus';
+import { getStatusConfig, ORDER_STATUSES, isCancellable, type OrderStatusKey } from '@/lib/orderStatus';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 interface Order {
     id: number;
@@ -24,6 +25,8 @@ export default function AdminOrdersPage() {
     const [filter, setFilter] = useState('ALL');
     const [sourceFilter, setSourceFilter] = useState<'ALL' | 'ONLINE' | 'POS'>('ALL');
     const [confirmingId, setConfirmingId] = useState<number | null>(null);
+    const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+    const [cancelling, setCancelling] = useState(false);
 
     const confirmTransfer = async (orderId: number, amount: number) => {
         setConfirmingId(orderId);
@@ -39,6 +42,27 @@ export default function AdminOrdersPage() {
             }
         } finally {
             setConfirmingId(null);
+        }
+    };
+
+    const handleCancel = async () => {
+        if (!cancelTarget) return;
+        setCancelling(true);
+        try {
+            const res = await fetch('/api/admin/orders', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId: cancelTarget.id, cancelOrder: true }),
+            });
+            if (res.ok) {
+                setOrders(prev => prev.map(o => o.id === cancelTarget.id ? { ...o, status: 'CANCELLED' } : o));
+            } else {
+                const data = await res.json();
+                alert(data.error || 'เกิดข้อผิดพลาด');
+            }
+        } finally {
+            setCancelling(false);
+            setCancelTarget(null);
         }
     };
 
@@ -184,6 +208,14 @@ export default function AdminOrdersPage() {
                                                             {confirmingId === order.id ? '...' : 'ยืนยันรับโอน'}
                                                         </button>
                                                     )}
+                                                    {isCancellable(order.status) && (
+                                                        <button
+                                                            onClick={() => setCancelTarget(order)}
+                                                            className="text-[11px] font-bold px-2.5 py-1.5 bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
+                                                        >
+                                                            ยกเลิก
+                                                        </button>
+                                                    )}
                                                     <Link href={`/admin/orders/${order.id}/print`} target="_blank" className="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="พิมพ์บิล">
                                                         🖨️
                                                     </Link>
@@ -200,6 +232,17 @@ export default function AdminOrdersPage() {
                     </div>
                 </div>
             )}
+        <ConfirmDialog
+            open={!!cancelTarget}
+            title="ยกเลิกออเดอร์"
+            message={`ยืนยันยกเลิกออเดอร์ ${cancelTarget?.order_number}?\n${cancelTarget?.order_number.startsWith('POS-') ? 'สต็อกสินค้าจะถูกคืนกลับโดยอัตโนมัติ' : 'ออเดอร์ออนไลน์จะถูกยกเลิก'}`}
+            confirmText={cancelling ? 'กำลังยกเลิก...' : 'ยืนยันยกเลิก'}
+            cancelText="ไม่ยกเลิก"
+            variant="danger"
+            disabled={cancelling}
+            onConfirm={handleCancel}
+            onCancel={() => setCancelTarget(null)}
+        />
         </div>
     );
 }

@@ -65,6 +65,12 @@ export default function POSPage() {
     const [numpadBuffer, setNumpadBuffer] = useState<string>('');
     const [confirmedQty, setConfirmedQty] = useState<number>(1);
     const [isQtyLocked, setIsQtyLocked] = useState(false);
+    const [isLocked, setIsLocked] = useState(false);
+    const [lockPin, setLockPin] = useState('1234');
+    const [pinInput, setPinInput] = useState('');
+    const [pinError, setPinError] = useState(false);
+    const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const IDLE_TIMEOUT = 15 * 60 * 1000;
     const searchInputRef = useRef<HTMLInputElement>(null);
     const syncChannel = useRef<BroadcastChannel | null>(null);
     const lastScanRef = useRef<{ sku: string; time: number }>({ sku: '', time: 0 });
@@ -93,6 +99,32 @@ export default function POSPage() {
 
         return () => channel.close();
     }, []);
+
+    // Idle auto-lock
+    useEffect(() => {
+        const resetTimer = () => {
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+            idleTimerRef.current = setTimeout(() => setIsLocked(true), IDLE_TIMEOUT);
+        };
+        const events = ['mousemove', 'mousedown', 'keydown', 'touchstart'];
+        events.forEach(e => window.addEventListener(e, resetTimer));
+        resetTimer();
+        return () => {
+            events.forEach(e => window.removeEventListener(e, resetTimer));
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+        };
+    }, []);
+
+    const handleUnlock = () => {
+        if (pinInput === lockPin) {
+            setIsLocked(false);
+            setPinInput('');
+            setPinError(false);
+        } else {
+            setPinError(true);
+            setPinInput('');
+        }
+    };
 
     // Initial Fetch
     useEffect(() => {
@@ -298,6 +330,35 @@ export default function POSPage() {
 
     return (
         <div className="flex flex-col h-screen bg-gray-100 font-prompt overflow-hidden">
+        {/* Lock Screen Overlay */}
+        {isLocked && (
+            <div className="fixed inset-0 z-[500] bg-slate-900/95 backdrop-blur-sm flex flex-col items-center justify-center gap-6">
+                <div className="text-6xl">🔒</div>
+                <div className="text-center">
+                    <h2 className="text-white text-2xl font-black">หน้าจอถูกล็อก</h2>
+                    <p className="text-slate-400 text-sm mt-1">ระบบล็อกอัตโนมัติเนื่องจากไม่มีการใช้งาน</p>
+                </div>
+                <div className="bg-white/10 rounded-3xl p-8 w-72 space-y-4">
+                    <input
+                        type="password"
+                        maxLength={8}
+                        value={pinInput}
+                        onChange={e => { setPinInput(e.target.value); setPinError(false); }}
+                        onKeyDown={e => e.key === 'Enter' && handleUnlock()}
+                        placeholder="กรอก PIN"
+                        autoFocus
+                        className={`w-full text-center text-2xl font-black tracking-[0.5em] bg-white/10 text-white border-2 rounded-2xl px-4 py-3 focus:outline-none placeholder:text-slate-500 placeholder:tracking-normal ${pinError ? 'border-red-400' : 'border-white/20 focus:border-primary-400'}`}
+                    />
+                    {pinError && <p className="text-red-400 text-sm text-center font-bold">PIN ไม่ถูกต้อง</p>}
+                    <button
+                        onClick={handleUnlock}
+                        className="w-full bg-primary-600 text-white py-3 rounded-2xl font-black text-lg hover:bg-primary-700 transition-colors"
+                    >
+                        ปลดล็อก
+                    </button>
+                </div>
+            </div>
+        )}
             {/* Top Bar for POS info */}
             <div className="bg-white border-b border-gray-200 px-6 py-3 flex justify-between items-center shrink-0">
                 <div className="flex items-center gap-4">
@@ -788,6 +849,19 @@ export default function POSPage() {
                                 placeholder="08xxxxxxxx"
                             />
                             <p className="text-[10px] text-gray-400 mt-1 italic">* เลขนี้ใช้สำหรับรับเงินโอนจริง</p>
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                            <label className="text-xs font-bold text-gray-400 uppercase tracking-widest">PIN ล็อกหน้าจอ (4-8 หลัก)</label>
+                            <input
+                                type="password"
+                                maxLength={8}
+                                value={lockPin}
+                                onChange={(e) => setLockPin(e.target.value.replace(/\D/g, ''))}
+                                className="w-full bg-gray-50 border-none rounded-xl py-3 px-4 font-bold text-lg focus:ring-4 focus:ring-primary-100 tracking-[0.3em]"
+                                placeholder="1234"
+                            />
+                            <p className="text-[10px] text-gray-400 mt-1 italic">* ระบบจะล็อกอัตโนมัติหลังไม่มีการใช้งาน 15 นาที</p>
                         </div>
 
                         <div className="pt-4 border-t border-gray-100">

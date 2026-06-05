@@ -71,7 +71,7 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
-    const { orderId, status, driverPhone, confirmPayment, paymentReceived } = body;
+    const { orderId, status, driverPhone, confirmPayment, paymentReceived, cancelOrder } = body;
 
     if (!orderId) {
         return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
@@ -93,6 +93,60 @@ export async function PATCH(request: Request) {
             },
         });
         return NextResponse.json(confirmed);
+    }
+
+    // Handle order cancellation
+    if (cancelOrder) {
+        if (session.user.role !== 'ADMIN') {
+            return NextResponse.json({ error: 'Only ADMIN can cancel orders' }, { status: 403 });
+        }
+        const order = await prisma.order.findUnique({
+            where: { id: orderId },
+            include: { items: { include: { product: true } } },
+        });
+        if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+        if (!['PENDING', 'PREPARING'].includes(order.status)) {
+            return NextResponse.json({ error: 'ยกเลิกได้เฉพาะออเดอร์ที่ยังไม่ได้สรุปยอด' }, { status: 400 });
+        }
+
+        // Restore stock only if order was COMPLETED (shouldn't happen here) or POS deducted already
+        // For PENDING/PREPARING online orders, stock hasn't been deducted yet (deduction happens at COMPLETED)
+        // For POS orders, stock was deducted at creation — restore it
+        const isPos = order.order_number.startsWith('POS-');
+        await prisma.$transaction(async (tx) => {
+            if (isPos) {
+                for (const item of order.items) {
+                    const qty = item.product.sale_type === 'per_weight'
+                        ? (item.actual_weight ?? item.ordered_qty)
+                        : item.ordered_qty;
+                    // Restore to the first inventory batch for this product
+                    const inv = await tx.inventory.findFirst({
+                        where: { product_id: item.product_id },
+                        orderBy: { expiry_date: 'asc' },
+                    });
+                    if (inv) {
+                        await tx.inventory.update({
+                            where: { id: inv.id },
+                            data: { quantity: { increment: qty } },
+                        });
+                    }
+                }
+            }
+            await tx.order.update({
+                where: { id: orderId },
+                data: { status: 'CANCELLED' },
+            });
+        });
+
+        const cancelled = await prisma.order.findUnique({
+            where: { id: orderId },
+            include: {
+                user: { select: { id: true, name: true, username: true } },
+                items: { include: { product: true } },
+                delivery_slot: true,
+            },
+        });
+        return NextResponse.json(cancelled);
     }
 
     if (!status) {

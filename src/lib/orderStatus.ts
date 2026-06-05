@@ -1,7 +1,7 @@
 // Centralized order status configuration
 // Used across customer, admin, and ops interfaces for consistent display
 
-export type OrderStatusKey = 'PENDING' | 'PREPARING' | 'ADJUSTMENT' | 'DELIVERING' | 'COMPLETED';
+export type OrderStatusKey = 'PENDING' | 'PREPARING' | 'ADJUSTMENT' | 'DELIVERING' | 'COMPLETED' | 'CANCELLED';
 
 export interface OrderStatusConfig {
     key: OrderStatusKey;
@@ -65,9 +65,23 @@ export const ORDER_STATUSES: Record<OrderStatusKey, OrderStatusConfig> = {
         borderColor: 'border-green-200',
         step: 5,
     },
+    CANCELLED: {
+        key: 'CANCELLED',
+        label: 'ยกเลิกแล้ว',
+        description: 'คำสั่งซื้อถูกยกเลิก',
+        emoji: '❌',
+        color: 'bg-red-100',
+        textColor: 'text-red-800',
+        borderColor: 'border-red-200',
+        step: 0,
+    },
 };
 
 export const STATUS_STEPS: OrderStatusKey[] = ['PENDING', 'PREPARING', 'ADJUSTMENT', 'DELIVERING', 'COMPLETED'];
+
+export function isCancellable(status: string): boolean {
+    return status === 'PENDING' || status === 'PREPARING';
+}
 
 export function getStatusConfig(status: string): OrderStatusConfig {
     return ORDER_STATUSES[status as OrderStatusKey] || ORDER_STATUSES.PENDING;

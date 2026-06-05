@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import {
     ChartBarIcon,
     CubeIcon,
@@ -30,6 +31,19 @@ export default function AdminLayout({
     children: React.ReactNode;
 }) {
     const pathname = usePathname();
+    const [pendingCount, setPendingCount] = useState(0);
+
+    useEffect(() => {
+        const fetchPending = () => {
+            fetch('/api/admin/orders/pending-count')
+                .then(r => r.json())
+                .then(d => setPendingCount(d.count ?? 0))
+                .catch(() => {});
+        };
+        fetchPending();
+        const interval = setInterval(fetchPending, 30000);
+        return () => clearInterval(interval);
+    }, []);
 
     // POS runs full-screen — no sidebar, no padding
     if (pathname === '/admin/pos') {
@@ -46,6 +60,7 @@ export default function AdminLayout({
                 <nav className="flex-1 p-3 space-y-1">
                     {navItems.map(item => {
                         const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
+                        const showBadge = item.href === '/admin/orders' && pendingCount > 0;
                         return (
                             <Link
                                 key={item.href}
@@ -56,7 +71,12 @@ export default function AdminLayout({
                                     }`}
                             >
                                 <item.icon className="w-5 h-5 flex-shrink-0" />
-                                {item.label}
+                                <span className="flex-1">{item.label}</span>
+                                {showBadge && (
+                                    <span className="bg-red-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none animate-pulse">
+                                        {pendingCount > 99 ? '99+' : pendingCount}
+                                    </span>
+                                )}
                             </Link>
                         );
                     })}
@@ -73,10 +93,16 @@ export default function AdminLayout({
                 <div className="flex justify-around py-2">
                     {navItems.map(item => {
                         const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
+                        const showBadge = item.href === '/admin/orders' && pendingCount > 0;
                         return (
-                            <Link key={item.href} href={item.href} className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] ${isActive ? 'text-primary-400' : 'text-slate-400'}`}>
+                            <Link key={item.href} href={item.href} className={`relative flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] ${isActive ? 'text-primary-400' : 'text-slate-400'}`}>
                                 <item.icon className="w-5 h-5" />
                                 {item.label.replace('จัดการ', '')}
+                                {showBadge && (
+                                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black px-1 py-0 rounded-full min-w-[14px] text-center leading-4">
+                                        {pendingCount > 9 ? '9+' : pendingCount}
+                                    </span>
+                                )}
                             </Link>
                         );
                     })}

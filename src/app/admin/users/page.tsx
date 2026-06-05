@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { PlusIcon, PencilIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 interface User {
     id: number;
@@ -25,6 +26,8 @@ export default function AdminUsersPage() {
     const [isNew, setIsNew] = useState(false);
     const [form, setForm] = useState({ name: '', username: '', password: '', role: 'CUSTOMER', type: 'retail' as 'retail' | 'business' });
     const [saving, setSaving] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const fetchUsers = () => {
         fetch('/api/admin/users')
@@ -42,19 +45,49 @@ export default function AdminUsersPage() {
     };
 
     const openEdit = (u: User) => {
-        setForm({ name: u.name, username: u.username, password: '', role: u.role, type: u.type });
+        setForm({ name: u.name, username: u.username, password: '', role: u.role, type: u.type as 'retail' | 'business' });
         setIsNew(false);
         setEditModal(u);
     };
 
     const handleSave = async () => {
+        if (isNew && form.password.length < 8) {
+            alert('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+            return;
+        }
+        if (!isNew && form.password.length > 0 && form.password.length < 8) {
+            alert('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+            return;
+        }
         setSaving(true);
         const method = isNew ? 'POST' : 'PUT';
         const body = isNew ? form : { ...form, id: editModal!.id };
-        await fetch('/api/admin/users', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        setEditModal(null);
+        const res = await fetch('/api/admin/users', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         setSaving(false);
+        if (!res.ok) {
+            const data = await res.json();
+            alert(data.error || 'เกิดข้อผิดพลาด');
+            return;
+        }
+        setEditModal(null);
         fetchUsers();
+    };
+
+    const handleDelete = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        const res = await fetch('/api/admin/users', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: deleteTarget.id }),
+        });
+        setDeleting(false);
+        setDeleteTarget(null);
+        if (res.ok) fetchUsers();
+        else {
+            const data = await res.json();
+            alert(data.error || 'เกิดข้อผิดพลาด');
+        }
     };
 
     const roleInfo = (role: string) => roles.find(r => r.value === role) || roles.find(r => r.value === 'CUSTOMER')!;
@@ -97,9 +130,14 @@ export default function AdminUsersPage() {
                                             </td>
                                             <td className="p-4 text-sm text-gray-500 capitalize">{user.type}</td>
                                             <td className="p-4 text-center">
-                                                <button onClick={() => openEdit(user)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
-                                                    <PencilIcon className="w-4 h-4" />
-                                                </button>
+                                                <div className="flex items-center justify-center gap-1">
+                                                    <button onClick={() => openEdit(user)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                                                        <PencilIcon className="w-4 h-4" />
+                                                    </button>
+                                                    <button onClick={() => setDeleteTarget(user)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                                                        <TrashIcon className="w-4 h-4" />
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -109,6 +147,19 @@ export default function AdminUsersPage() {
                     </div>
                 </div>
             )}
+
+            {/* Delete Confirm */}
+            <ConfirmDialog
+                open={!!deleteTarget}
+                title="ลบผู้ใช้"
+                message={`ยืนยันลบ "${deleteTarget?.name}" (@${deleteTarget?.username}) ?\nการกระทำนี้ไม่สามารถย้อนกลับได้`}
+                confirmText={deleting ? 'กำลังลบ...' : 'ลบเลย'}
+                cancelText="ยกเลิก"
+                variant="danger"
+                disabled={deleting}
+                onConfirm={handleDelete}
+                onCancel={() => setDeleteTarget(null)}
+            />
 
             {/* Edit/New Modal */}
             {editModal && (
@@ -131,6 +182,9 @@ export default function AdminUsersPage() {
                                     {isNew ? 'รหัสผ่าน' : 'รหัสผ่านใหม่ (ว่าง = ไม่เปลี่ยน)'}
                                 </label>
                                 <input type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder={isNew ? '' : 'ว่างไว้ถ้าไม่ต้องการเปลี่ยน'} className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-primary-500" />
+                                {form.password.length > 0 && form.password.length < 8 && (
+                                    <p className="text-[11px] text-red-500 mt-1">ต้องมีอย่างน้อย 8 ตัวอักษร ({form.password.length}/8)</p>
+                                )}
                             </div>
                             <div>
                                 <label className="block text-sm font-bold text-gray-700 mb-2">บทบาท</label>
